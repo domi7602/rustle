@@ -1,0 +1,695 @@
+import { ListView } from "std-widgets.slint";
+
+export struct FileEntry {
+    name: string,
+    path: string,
+    subtitle: string,
+    is-dir: bool,
+    kind: int,
+}
+
+export struct RootEntry {
+    name: string,
+    path: string,
+    subtitle: string,
+}
+
+component AppButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> active: true;
+    callback clicked();
+
+    height: 44px;
+    border-radius: 10px;
+    opacity: root.active ? 1.0 : 0.45;
+    background: !root.active ? #1A222C
+        : root.primary ? #2F6FED
+        : root.danger ? #B3261E
+        : #1E2833;
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        color: root.primary || root.danger ? #FFFFFF : #D8E2EE;
+        font-size: 15px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        clicked => {
+            if (root.active) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <string> glyph;
+    in property <length> box-size: 44px;
+    in property <bool> active: true;
+    callback clicked();
+
+    width: root.box-size;
+    height: root.box-size;
+    border-radius: 10px;
+    opacity: root.active ? 1.0 : 0.35;
+    background: ta.has-hover && root.active ? #1E2833 : transparent;
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.glyph;
+        color: #D8E2EE;
+        font-size: 22px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => {
+            if (root.active) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component EntryIcon inherits Rectangle {
+    in property <int> kind: 1;
+
+    width: 40px;
+    height: 40px;
+    background: transparent;
+
+    property <color> tint: root.kind == 2 ? #4ADE80
+        : root.kind == 3 ? #A78BFA
+        : root.kind == 4 ? #F87171
+        : root.kind == 5 ? #FB923C
+        : root.kind == 6 ? #60A5FA
+        : root.kind == 7 ? #2DD4BF
+        : #94A3B8;
+
+    // Ordner
+    if root.kind == 0: Rectangle {
+        x: 3px;
+        y: 12px;
+        width: 34px;
+        height: 23px;
+        border-radius: 5px;
+        background: #E2A93B;
+    }
+    if root.kind == 0: Rectangle {
+        x: 6px;
+        y: 7px;
+        width: 16px;
+        height: 8px;
+        border-radius: 3px;
+        background: #F3C766;
+    }
+
+    // Datei
+    if root.kind != 0: Rectangle {
+        x: 7px;
+        y: 5px;
+        width: 26px;
+        height: 30px;
+        border-radius: 5px;
+        background: #223041;
+        border-width: 1px;
+        border-color: #3A4B60;
+    }
+    if root.kind != 0: Rectangle {
+        x: 7px;
+        y: 28px;
+        width: 26px;
+        height: 7px;
+        border-radius: 3px;
+        background: root.tint;
+    }
+}
+
+component FileRow inherits Rectangle {
+    in property <FileEntry> entry;
+    callback open();
+    callback actions();
+
+    height: 64px;
+    background: row-ta.has-hover ? #131B24 : transparent;
+
+    row-ta := TouchArea {
+        clicked => { root.open(); }
+    }
+
+    EntryIcon {
+        x: 14px;
+        y: 12px;
+        kind: root.entry.kind;
+    }
+
+    VerticalLayout {
+        x: 66px;
+        y: 0;
+        width: parent.width - 122px;
+        height: parent.height;
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: root.entry.name;
+            color: #EAF1F8;
+            font-size: 15px;
+            overflow: elide;
+        }
+        Text {
+            text: root.entry.subtitle;
+            color: #8093A8;
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+
+    IconButton {
+        x: parent.width - 52px;
+        y: 12px;
+        glyph: "…";
+        box-size: 40px;
+        clicked => { root.actions(); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Rustle";
+    background: #0B0F14;
+    preferred-width: 400px;
+    preferred-height: 800px;
+
+    in-out property <string> path: "Rustle";
+    in-out property <length> safe-top: 0px;
+    in-out property <length> safe-bottom: 0px;
+    in-out property <[FileEntry]> files: [];
+    in-out property <[FileEntry]> search-results: [];
+    in-out property <[RootEntry]> roots: [];
+    in-out property <bool> has-permission: false;
+    in-out property <bool> can-go-up: false;
+    in-out property <string> count-text: "";
+    in-out property <string> sort-label: "Name";
+    in-out property <int> sort-mode: 0;
+
+    in-out property <bool> search-mode: false;
+    in-out property <string> search-query: "";
+    in-out property <bool> searching: false;
+
+    in-out property <bool> clipboard-active: false;
+    in-out property <string> clipboard-label: "";
+    in-out property <bool> busy: false;
+
+    in-out property <string> toast-text: "";
+    in-out property <bool> toast-visible: false;
+
+    in-out property <int> dialog-kind: 0;
+    in-out property <string> dialog-title: "";
+    in-out property <string> dialog-input: "";
+    in-out property <string> dialog-info: "";
+    in-out property <string> dialog-primary: "OK";
+
+    callback open-entry(string);
+    callback show-actions(string);
+    callback go-up();
+    callback open-roots();
+    callback open-root(string);
+    callback request-permission();
+    callback recheck-permission();
+
+    callback show-menu();
+    callback show-sort();
+    callback new-folder();
+    callback set-sort(int);
+
+    callback toggle-search();
+    callback search-changed(string);
+    callback search-close();
+    callback open-result(string);
+
+    callback action-open();
+    callback action-rename();
+    callback action-copy();
+    callback action-cut();
+    callback action-delete();
+    callback action-details();
+
+    callback paste-here();
+    callback clear-clipboard();
+
+    callback dialog-cancel();
+    callback dialog-confirm();
+
+    // Statusleisten-Hintergrund
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.safe-top;
+        background: #0E141B;
+    }
+
+    VerticalLayout {
+        width: root.width;
+        height: root.height;
+        padding-top: root.safe-top;
+        padding-bottom: root.safe-bottom;
+
+        // Kopfzeile
+        Rectangle {
+            height: 56px;
+            background: #0E141B;
+
+            IconButton {
+                x: 4px;
+                y: 6px;
+                glyph: "↑";
+                active: root.can-go-up;
+                clicked => { root.go-up(); }
+            }
+
+            Text {
+                x: 52px;
+                y: 0;
+                width: parent.width - 164px;
+                height: parent.height;
+                text: root.path;
+                color: #DCE6F0;
+                font-size: 14px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: parent.width - 108px;
+                y: 10px;
+                width: 64px;
+                height: 36px;
+                border-radius: 9px;
+                background: search-ta.has-hover ? #1E2833 : #16202B;
+
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "Suchen";
+                    color: #CFDBE8;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                search-ta := TouchArea {
+                    clicked => { root.toggle-search(); }
+                }
+            }
+
+            IconButton {
+                x: parent.width - 44px;
+                y: 6px;
+                glyph: "…";
+                clicked => { root.show-menu(); }
+            }
+        }
+
+        // Inhalt
+        if !root.has-permission: Rectangle {
+            vertical-stretch: 1;
+            background: #0B0F14;
+
+            VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+                padding: 30px;
+                spacing: 14px;
+                alignment: center;
+
+                Text {
+                    text: "Vollzugriff auf Dateien";
+                    color: #EAF1F8;
+                    font-size: 22px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Rustle braucht Zugriff auf alle Dateien, um deinen Speicher zu durchsuchen und Dateien zu verwalten.";
+                    color: #93A6BA;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                AppButton {
+                    label: "Zugriff erlauben";
+                    primary: true;
+                    width: 220px;
+                    clicked => { root.request-permission(); }
+                }
+                AppButton {
+                    label: "Erneut prüfen";
+                    width: 220px;
+                    clicked => { root.recheck-permission(); }
+                }
+            }
+        }
+
+        if root.has-permission && !root.search-mode: Rectangle {
+            vertical-stretch: 1;
+
+            ListView {
+                width: parent.width;
+                height: parent.height - 24px;
+
+                for entry in root.files: FileRow {
+                    entry: entry;
+                    open => { root.open-entry(entry.path); }
+                    actions => { root.show-actions(entry.path); }
+                }
+            }
+
+            if root.files.length == 0: Text {
+                x: 24px;
+                y: (parent.height - 24px) / 2 - 30px;
+                width: parent.width - 48px;
+                height: 60px;
+                text: "Dieser Ordner ist leer";
+                color: #6F8298;
+                font-size: 15px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                x: 0;
+                y: parent.height - 24px;
+                width: parent.width;
+                height: 24px;
+                background: #0B0F14;
+            }
+
+            Text {
+                x: 16px;
+                y: parent.height - 24px;
+                width: parent.width - 32px;
+                height: 24px;
+                text: root.count-text;
+                color: #5F7288;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.has-permission && root.search-mode: Rectangle {
+            vertical-stretch: 1;
+
+            Rectangle {
+                x: 12px;
+                y: 8px;
+                width: parent.width - 68px;
+                height: 40px;
+                border-radius: 10px;
+                background: #101923;
+                border-width: 1px;
+                border-color: #263445;
+
+                if root.search-query == "": Text {
+                    x: 12px;
+                    y: 0;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text: "In diesem Ordner suchen …";
+                    color: #6F8298;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+
+                TextInput {
+                    x: 12px;
+                    y: 0;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text <=> root.search-query;
+                    color: #EAF1F8;
+                    font-size: 14px;
+                    single-line: true;
+                    edited => { root.search-changed(self.text); }
+                }
+            }
+
+            IconButton {
+                x: parent.width - 52px;
+                y: 6px;
+                glyph: "×";
+                clicked => { root.search-close(); }
+            }
+
+            if root.searching: Text {
+                x: 16px;
+                y: 54px;
+                width: parent.width - 32px;
+                height: 22px;
+                text: "Suche läuft …";
+                color: #7D90A6;
+                font-size: 12px;
+            }
+
+            ListView {
+                y: 80px;
+                width: parent.width;
+                height: parent.height - 80px;
+
+                for entry in root.search-results: FileRow {
+                    entry: entry;
+                    open => { root.open-result(entry.path); }
+                    actions => { root.show-actions(entry.path); }
+                }
+            }
+
+            if !root.searching && root.search-results.length == 0 && root.search-query != "": Text {
+                x: 24px;
+                y: 120px;
+                width: parent.width - 48px;
+                height: 40px;
+                text: "Keine Treffer";
+                color: #6F8298;
+                font-size: 14px;
+                horizontal-alignment: center;
+            }
+        }
+
+        // Zwischenablage
+        if root.has-permission && root.clipboard-active: Rectangle {
+            height: 56px;
+            background: #101B26;
+
+            Text {
+                x: 16px;
+                y: 0;
+                width: parent.width - 224px;
+                height: parent.height;
+                text: root.clipboard-label;
+                color: #CFDBE8;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            AppButton {
+                x: parent.width - 204px;
+                y: 8px;
+                width: 116px;
+                height: 40px;
+                label: "Einfügen";
+                primary: true;
+                clicked => { root.paste-here(); }
+            }
+
+            IconButton {
+                x: parent.width - 76px;
+                y: 10px;
+                glyph: "×";
+                box-size: 36px;
+                clicked => { root.clear-clipboard(); }
+            }
+        }
+    }
+
+    // Toast
+    if root.toast-visible: Rectangle {
+        x: 16px;
+        y: root.height - root.safe-bottom - 128px;
+        width: root.width - 32px;
+        height: 44px;
+        border-radius: 12px;
+        background: #22303F;
+        border-width: 1px;
+        border-color: #314153;
+
+        Text {
+            x: 14px;
+            y: 0;
+            width: parent.width - 28px;
+            height: parent.height;
+            text: root.toast-text;
+            color: #EAF1F8;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // Busy-Hinweis
+    if root.busy: Rectangle {
+        x: 16px;
+        y: root.safe-top + 64px;
+        width: root.width - 32px;
+        height: 36px;
+        border-radius: 10px;
+        background: #182432;
+
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "Arbeite …";
+            color: #CFDBE8;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    // Dialog-Overlay
+    if root.dialog-kind != 0: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #000000B4;
+
+        TouchArea {
+            clicked => { root.dialog-cancel(); }
+        }
+
+        Rectangle {
+            width: min(root.width - 32px, 380px);
+            height: content.preferred-height + 36px;
+            x: (root.width - self.width) / 2;
+            y: max(48px, (root.height - self.height) / 2);
+            border-radius: 16px;
+            background: #121A23;
+            border-width: 1px;
+            border-color: #243140;
+
+            TouchArea { }
+
+            content := VerticalLayout {
+                x: 18px;
+                y: 18px;
+                width: parent.width - 36px;
+                height: parent.height - 36px;
+                padding: 0;
+                spacing: 12px;
+
+                Text {
+                    text: root.dialog-title;
+                    color: #F2F6FA;
+                    font-size: 18px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                if root.dialog-kind == 1: VerticalLayout {
+                    spacing: 8px;
+                    AppButton { label: "Öffnen"; clicked => { root.action-open(); } }
+                    AppButton { label: "Umbenennen"; clicked => { root.action-rename(); } }
+                    AppButton { label: "Kopieren"; clicked => { root.action-copy(); } }
+                    AppButton { label: "Ausschneiden"; clicked => { root.action-cut(); } }
+                    AppButton { label: "Löschen"; danger: true; clicked => { root.action-delete(); } }
+                    AppButton { label: "Details"; clicked => { root.action-details(); } }
+                    AppButton { label: "Abbrechen"; clicked => { root.dialog-cancel(); } }
+                }
+
+                if root.dialog-kind == 2 || root.dialog-kind == 4: Rectangle {
+                    height: 46px;
+                    border-radius: 10px;
+                    background: #0A1118;
+                    border-width: 1px;
+                    border-color: #2A3949;
+
+                    TextInput {
+                        x: 12px;
+                        y: 12px;
+                        width: parent.width - 24px;
+                        height: 22px;
+                        text <=> root.dialog-input;
+                        color: #EAF1F8;
+                        font-size: 15px;
+                        single-line: true;
+                    }
+                }
+
+                if root.dialog-kind == 3 || root.dialog-kind == 5: Text {
+                    text: root.dialog-info;
+                    color: #A9BACD;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+
+                if root.dialog-kind == 6: VerticalLayout {
+                    spacing: 8px;
+                    AppButton { label: "Name"; primary: root.sort-mode == 0; clicked => { root.set-sort(0); } }
+                    AppButton { label: "Größe"; primary: root.sort-mode == 1; clicked => { root.set-sort(1); } }
+                    AppButton { label: "Datum"; primary: root.sort-mode == 2; clicked => { root.set-sort(2); } }
+                    AppButton { label: "Abbrechen"; clicked => { root.dialog-cancel(); } }
+                }
+
+                if root.dialog-kind == 7: VerticalLayout {
+                    spacing: 8px;
+                    for r in root.roots: AppButton {
+                        label: r.name + "  ·  " + r.subtitle;
+                        clicked => { root.open-root(r.path); }
+                    }
+                    AppButton { label: "Abbrechen"; clicked => { root.dialog-cancel(); } }
+                }
+
+                if root.dialog-kind == 8: VerticalLayout {
+                    spacing: 8px;
+                    AppButton { label: "Speicherorte"; clicked => { root.open-roots(); } }
+                    AppButton { label: "Sortieren: " + root.sort-label; clicked => { root.show-sort(); } }
+                    AppButton { label: "Neuer Ordner"; clicked => { root.new-folder(); } }
+                    AppButton { label: "Abbrechen"; clicked => { root.dialog-cancel(); } }
+                }
+
+                if root.dialog-kind == 2 || root.dialog-kind == 3 || root.dialog-kind == 4: HorizontalLayout {
+                    spacing: 8px;
+                    AppButton {
+                        label: "Abbrechen";
+                        horizontal-stretch: 1;
+                        clicked => { root.dialog-cancel(); }
+                    }
+                    AppButton {
+                        label: root.dialog-primary;
+                        primary: root.dialog-kind != 3;
+                        danger: root.dialog-kind == 3;
+                        horizontal-stretch: 1;
+                        clicked => { root.dialog-confirm(); }
+                    }
+                }
+
+                if root.dialog-kind == 5: AppButton {
+                    label: "Schließen";
+                    primary: true;
+                    clicked => { root.dialog-cancel(); }
+                }
+            }
+        }
+    }
+}

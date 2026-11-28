@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Rustle.Base" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/rustle_bg</item>
+        <item name="android:colorAccent">@color/rustle_accent</item>
+        <item name="android:statusBarColor">@color/rustle_bg</item>
+        <item name="android:navigationBarColor">@color/rustle_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <!-- API 35: klassisches Layout statt Edge-to-Edge erzwingen. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+
+    <style name="Theme.Rustle" parent="Theme.Rustle.Base" />
+</resources>

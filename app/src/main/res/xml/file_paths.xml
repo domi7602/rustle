@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Rustle hat MANAGE_EXTERNAL_STORAGE; der Provider dient nur dazu,
+         einzelne, vom Nutzer gewählte Dateien per content:// an andere
+         Apps zu übergeben. -->
+    <root-path
+        name="root"
+        path="/" />
+</paths>
