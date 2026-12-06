@@ -7,7 +7,21 @@ MODE="${1:-debug}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+# JDK 17 automatisch finden: Arch-Pfad zuerst, danach der -amd64-Fallback.
+if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
+    JAVA_HOME=""
+    for candidate in /usr/lib/jvm/java-17-openjdk /usr/lib/jvm/java-17-openjdk-amd64; do
+        if [ -x "$candidate/bin/java" ]; then
+            JAVA_HOME="$candidate"
+            break
+        fi
+    done
+    if [ -z "$JAVA_HOME" ]; then
+        echo "JDK 17 nicht gefunden. Installiere es mit: sudo pacman -S jdk17-openjdk" >&2
+        exit 1
+    fi
+fi
+export JAVA_HOME
 export PATH="$HOME/.cargo/bin:$PATH"
 
 # Slint/android-build erkennt die Plattform über diese Variablen am zuverlässigsten.

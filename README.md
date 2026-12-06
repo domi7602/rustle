@@ -23,7 +23,15 @@ ABIS=arm64-v8a ./build-android.sh release  # nur arm64, schneller
 ```
 
 Toolchain: Rust + Android-Targets, JDK 17, SDK unter `~/Android/Sdk`,
-NDK 27.2.12479018. `local.properties` zeigt auf das SDK.
+NDK 27.2.12479018. `local.properties` zeigt auf das SDK. Unter Arch/CachyOS:
+
+```bash
+sudo pacman -S --needed jdk17-openjdk android-tools
+cargo install cargo-ndk
+```
+
+Das Android SDK installierst du über Android Studio oder das AUR-Paket
+`android-sdk`; `android-tools` liefert `adb`.
 
 **Installation:** Auf MIUI/HyperOS kann `adb install` mit
 `INSTALL_FAILED_USER_RESTRICTED` blockiert werden. Die Release-APK dann nach
